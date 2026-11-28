@@ -326,13 +326,27 @@
     function bootScript(time) {
       time = cleanTime(time);
       var at = parseInt(time.slice(0, 2), 10) * 3600 + parseInt(time.slice(3), 10) * 60;
-      var launch = "luna-send-pub -n 1 -f luna://com.webos.service.applicationManager/launch '{\"id\":\"" + SELF + "\",\"params\":{\"auto\":true}}' >/dev/null 2>&1\n";
+      // The updater is a screen app, so opening it covers whatever is running (and webOS may close that app). So it is only ever opened when the TV is idle:
+      // the home screen, the screensaver or nothing in front. If something else is on screen it tries again every 10 minutes for up to 3 hours, then waits for the next day.
       return "#!/bin/sh\n# JoolzTV updater: written by the TV Updater app, removed by its switch\n# at " + time + "\n" +
-        "( sleep 120\n" + "  " + launch +
+        "idle() {\n" +
+        "  a=$(luna-send-pub -n 1 -f luna://com.webos.service.applicationManager/getForegroundAppInfo '{}' 2>/dev/null | sed -n 's/.*\"appId\" *: *\"\\([^\"]*\\)\".*/\\1/p')\n" +
+        "  case \"$a\" in \"\"|com.webos.app.home|com.webos.app.screensaver|" + SELF + ") return 0;; esac\n" +
+        "  return 1\n" +
+        "}\n" +
+        "try() {\n" +
+        "  n=0\n" +
+        "  while [ $n -lt 18 ]; do\n" +
+        "    if idle; then luna-send-pub -n 1 -f luna://com.webos.service.applicationManager/launch '{\"id\":\"" + SELF + "\",\"params\":{\"auto\":true}}' >/dev/null 2>&1; return; fi\n" +
+        "    n=$((n+1)); sleep 600\n" +
+        "  done\n" +
+        "}\n" +
+        "( sleep 120\n" +
+        "  try\n" +
         "  while true; do\n" +
         "    set -- $(date +\"%H %M %S\"); now=$(( (${1#0}+0)*3600 + (${2#0}+0)*60 + (${3#0}+0) ))\n" +
         "    sleep $(( (" + at + " - now + 86400) % 86400 ))\n" +
-        "    " + launch +
+        "    try\n" +
         "    sleep 90\n" +
         "  done ) &\n";
     }

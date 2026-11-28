@@ -39,6 +39,7 @@ function world(installed, manifests, o) {
   const script = Buffer.from(/echo (\S+) \|/.exec(w.execs.filter(e => /init\.d/.test(e) && /base64/.test(e))[0])[1], "base64").toString(); ok(script.indexOf("io.joolay.tvupdater") > 0 && /auto/.test(script), "the script launches the updater app with auto:true");
   ok(/# at 04:30/.test(script) && /- now \+ 86400\) % 86400/.test(script) && /\(16200 - now/.test(script) && !/sleep 86400|sleep 43200/.test(script), "it waits until the chosen time of day (04:30 = 16200 s after midnight), not a fixed 24 h cycle");
   ok(/sleep 120/.test(script) && /sleep 90/.test(script), "it still checks 2 minutes after the TV starts, and cannot fire twice in the same minute");
+  ok(/getForegroundAppInfo/.test(script) && /idle\) *\{|idle\(\)/.test(script) && /if idle; then luna-send-pub .*launch/.test(script) && /sleep 600/.test(script), "it only opens the updater when the TV is idle (home screen / nothing running), otherwise it waits and tries again, so a running app is never covered");
   await w.u.setBoot(true, "99:99"); const badT = Buffer.from(/echo (\S+) \|/.exec(w.execs.filter(e => /init\.d/.test(e) && /base64/.test(e)).pop())[1], "base64").toString(); ok(/# at 03:00/.test(badT), "an invalid time falls back to 03:00");
   ok(HB.cleanTime("07:15") === "07:15" && HB.cleanTime("24:00") === "03:00" && HB.cleanTime("") === "03:00", "times are validated (HH:MM, 24-hour)");
   w = world({}, {}, { boot: true }); ok(typeof w.u.bootTime === "function", "the scheduled time can be read back");
