@@ -319,22 +319,34 @@
       });
     }
 
-    function bootScript(hours) {
-      return "#!/bin/sh\n# JoolzTV updater: written by the TV Updater app, removed by its switch\n" +
-        "( sleep 120; while true; do\n" +
-        "  luna-send-pub -n 1 -f luna://com.webos.service.applicationManager/launch '{\"id\":\"" + SELF + "\",\"params\":{\"auto\":true}}' >/dev/null 2>&1\n" +
-        "  sleep " + (hours * 3600) + "\n" +
-        "done ) &\n";
+    // Auto-update runs once a day at a time the person picks (TV local time, 03:00 unless changed), and once 2 minutes after the TV starts
+    // (a TV that was off at that time still catches up). The time is kept in the script's own "# at HH:MM" line.
+    var DEFAULT_TIME = "03:00";
+    function cleanTime(t) { t = String(t == null ? "" : t).trim(); return /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : DEFAULT_TIME; }
+    function bootScript(time) {
+      time = cleanTime(time);
+      var at = parseInt(time.slice(0, 2), 10) * 3600 + parseInt(time.slice(3), 10) * 60;
+      var launch = "luna-send-pub -n 1 -f luna://com.webos.service.applicationManager/launch '{\"id\":\"" + SELF + "\",\"params\":{\"auto\":true}}' >/dev/null 2>&1\n";
+      return "#!/bin/sh\n# JoolzTV updater: written by the TV Updater app, removed by its switch\n# at " + time + "\n" +
+        "( sleep 120\n" + "  " + launch +
+        "  while true; do\n" +
+        "    set -- $(date +\"%H %M %S\"); now=$(( (${1#0}+0)*3600 + (${2#0}+0)*60 + (${3#0}+0) ))\n" +
+        "    sleep $(( (" + at + " - now + 86400) % 86400 ))\n" +
+        "    " + launch +
+        "    sleep 90\n" +
+        "  done ) &\n";
     }
-    function setBoot(on, hours) {
-      return on ? exec("mkdir -p /var/lib/webosbrew/init.d && echo " + b64(bootScript(hours || 24)) + " | base64 -d > " + BOOT_FILE + " && chmod 755 " + BOOT_FILE + " && echo done")
+    function setBoot(on, time) {
+      return on ? exec("mkdir -p /var/lib/webosbrew/init.d && echo " + b64(bootScript(time)) + " | base64 -d > " + BOOT_FILE + " && chmod 755 " + BOOT_FILE + " && echo done")
                 : exec("rm -f " + BOOT_FILE + " && echo done");
     }
     function bootState() { return exec("test -f " + BOOT_FILE + " && echo yes || echo no").then(function (s) { return String(s).trim() === "yes"; }, function () { return false; }); }
+    // the scheduled time of the script on the TV: "HH:MM", or null when it has none (off, or an older script that ran every 24 hours)
+    function bootTime() { return exec("sed -n 's/^# at //p' " + BOOT_FILE + " 2>/dev/null").then(function (s) { var t = String(s).trim(); return /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : null; }, function () { return null; }); }
 
-    return { check: check, run: run, catalog: catalog, appInfo: appInfo, installApp: installApp, clearHold: clearHold, history: history, restoreHistory: restoreHistory, versions: versions, installVersion: installVersion, config: config, setConfig: setConfig, setBoot: setBoot, bootState: bootState, hbcState: hbcState, log: log, logs: function () { return logs.slice(); }, exec: exec };
+    return { check: check, run: run, catalog: catalog, appInfo: appInfo, installApp: installApp, clearHold: clearHold, history: history, restoreHistory: restoreHistory, versions: versions, installVersion: installVersion, config: config, setConfig: setConfig, setBoot: setBoot, bootState: bootState, bootTime: bootTime, hbcState: hbcState, log: log, logs: function () { return logs.slice(); }, exec: exec };
   }
 
-  var api = { create: create, compareVersions: compareVersions, FEED: FEED, ROLLBACK_MAX: ROLLBACK_MAX, limitRollback: limitRollback, ARCHIVE: ARCHIVE, REPOS: REPOS, SELF: SELF, HBC: HBC };
+  var api = { create: create, cleanTime: function (t) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t)) ? String(t) : "03:00"; }, DEFAULT_TIME: "03:00", compareVersions: compareVersions, FEED: FEED, ROLLBACK_MAX: ROLLBACK_MAX, limitRollback: limitRollback, ARCHIVE: ARCHIVE, REPOS: REPOS, SELF: SELF, HBC: HBC };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.HBUpdater = api;
 })(typeof window !== "undefined" ? window : this);
