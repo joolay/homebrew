@@ -23,7 +23,7 @@ button[disabled]{opacity:.45}
 <h1>TV Updater</h1>
 <div class="sub">Keeps your Homebrew apps up to date, grouped by the repo they come from. Only apps already on this TV are updated. Press Down to pick one app and OK to update just that one, Right to see its older versions. Browse lists everything in each repo.</div>
 <div class="bar" id="bar">
-  <button id="check">Check now</button><button id="run">Update all</button><button id="auto">Auto-update: …</button><button id="hist">History</button><button id="browse">Browse</button>
+  <button id="check">Check now</button><button id="run">Update all</button><button id="auto">Auto-update: …</button><button id="atime">Time: …</button><button id="hist">History</button><button id="browse">Browse</button>
 </div>
 <div class="bar" id="subbar" style="display:none"></div>
 <div id="msg">Loading…</div>
@@ -33,7 +33,7 @@ button[disabled]{opacity:.45}
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var busy = false, autoOn = false, items = [], mode = "main", pending = null;
+  var busy = false, autoOn = false, autoAt = HBUpdater.DEFAULT_TIME, items = [], mode = "main", pending = null;
   var LABEL = { held: "Held after roll back", update: "Update: press OK", current: "Up to date", updated: "Updated", failed: "Failed", error: "Feed error", "not-installed": "Not installed", ignored: "Ignored", "needs-root": "Needs root" };
   var U = HBUpdater.create({ onLog: function () { showLog(); }, onProgress: function (it) { $("msg").textContent = "Installing " + it.title + "…"; } });
   var launch = {}; try { launch = JSON.parse((window.PalmSystem && window.PalmSystem.launchParams) || "{}") || {}; } catch (e) {}
@@ -193,16 +193,22 @@ button[disabled]{opacity:.45}
       if (!r) return; browse.cat = r[0]; items = r[1]; openRepo(browse.repo, true); $("msg").textContent = app.title + " is now up to date.";
     }, function (e) { setBusy(false, (e && e.message) || String(e)); showLog(); });
   }
-  function paintAuto() { $("auto").textContent = "Auto-update: " + (autoOn ? "On (every 24 h)" : "Off"); }
+  function paintAuto() { $("auto").textContent = "Auto-update: " + (autoOn ? "On" : "Off"); $("atime").textContent = "Time: " + autoAt; }
+  function saveAt() { try { localStorage.setItem("tvu.at", autoAt); } catch (e) {} }
   $("list").onclick = function (e) { var r = e.target; while (r && r !== this && !(r.className || "").match(/\brow\b/)) r = r.parentNode; if (!r || r === this) return; if (mode === "main") { var st = r.getAttribute("data-state"); if (st === "update" || st === "held") runOne(r.getAttribute("data-id")); } else if (mode === "history") openVersions(r.getAttribute("data-id"), r.getAttribute("data-from")); else if (mode === "repos") openRepo(+r.getAttribute("data-i")); else if (mode === "repo") openApp(r.getAttribute("data-id")); else pickVersion(r); };   // Magic Remote pointer
   $("hist").onclick = openHistory; $("browse").onclick = openBrowse;
   $("check").onclick = check;
   $("run").onclick = function () { run(); };
   $("auto").onclick = function () {
-    U.setBoot(!autoOn, 24).then(function () { autoOn = !autoOn; paintAuto(); $("msg").textContent = autoOn ? "Auto-update is on. The TV checks about 2 minutes after it starts, then every 24 hours." : "Auto-update is off."; }, fail);
+    U.setBoot(!autoOn, autoAt).then(function () { autoOn = !autoOn; paintAuto(); $("msg").textContent = autoOn ? "Auto-update is on. The TV checks every day at " + autoAt + " (and about 2 minutes after it starts)." : "Auto-update is off."; }, fail);
+  };
+  $("atime").onclick = function () {                       // each press moves the time on by one hour; when auto-update is on the TV is told straight away
+    var h = (parseInt(autoAt.slice(0, 2), 10) + 1) % 24; autoAt = (h < 10 ? "0" : "") + h + ":00"; saveAt(); paintAuto();
+    if (!autoOn) { $("msg").textContent = "Update time set to " + autoAt + ". Turn Auto-update on to use it."; return; }
+    U.setBoot(true, autoAt).then(function () { $("msg").textContent = "The TV will check for updates every day at " + autoAt + "."; }, fail);
   };
   document.addEventListener("keydown", function (e) {
-    var k = e.keyCode, b = mode === "main" ? [$("check"), $("run"), $("auto"), $("hist"), $("browse")] : [].slice.call($("subbar").querySelectorAll("button")), rows = document.querySelectorAll("#list .row"), cur = document.activeElement;
+    var k = e.keyCode, b = mode === "main" ? [$("check"), $("run"), $("auto"), $("atime"), $("hist"), $("browse")] : [].slice.call($("subbar").querySelectorAll("button")), rows = document.querySelectorAll("#list .row"), cur = document.activeElement;
     var bi = b.indexOf(cur), ri = -1, i;
     for (i = 0; i < rows.length; i++) if (rows[i] === cur) ri = i;
     if (ri >= 0) {                                              // on a row: Up/Down move, OK acts on it
@@ -223,7 +229,8 @@ button[disabled]{opacity:.45}
   });
   $("check").focus(); paintAuto();
   U.restoreHistory();
-  U.bootState().then(function (on) { autoOn = on; paintAuto(); });
+  try { autoAt = HBUpdater.cleanTime(localStorage.getItem("tvu.at") || autoAt); } catch (e) {}
+  U.bootState().then(function (on) { autoOn = on; paintAuto(); return on ? U.bootTime() : null; }).then(function (t) { if (t) { autoAt = t; saveAt(); paintAuto(); } else if (autoOn) { U.setBoot(true, autoAt).then(paintAuto, function () {}); } });   // an older script that ran every 24 h is moved onto the daily time
   U.hbcState().then(function (h) { if (!h.ok) $("msg").textContent = "Homebrew Channel's service did not answer. Is Homebrew Channel installed and the TV rooted?"; else if (!launch.auto) check(); });   // opening the app checks straight away; it only lists updates, Update all installs them
   if (launch.auto) { $("msg").textContent = "Automatic update…"; run(true).then(function () { setTimeout(function () { try { window.close(); } catch (e) {} }, 20000); }); }
 })();

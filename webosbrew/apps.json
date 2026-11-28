@@ -22,7 +22,7 @@
       "manifestUrl": "https://raw.githubusercontent.com/joolay/homebrew/main/webosbrew/manifest-updater.json",
       "pool": "main",
       "shortDescription": "Keeps your TV apps up to date automatically",
-      "description": "Keeps the apps on your TV up to date. Checks this repository's feed after the TV starts (and every 24 hours), downloads newer versions over https, checks their sha256, and installs them. Only updates apps already installed; the JoolzTV launcher asks it to update when your server reports a newer version. Needs a rooted TV with Homebrew Channel."
+      "description": "Keeps the apps on your TV up to date. Checks this repository's feed after the TV starts (and once a day at a time you choose, 03:00 unless changed), downloads newer versions over https, checks their sha256, and installs them. Only updates apps already installed; the JoolzTV launcher asks it to update when your server reports a newer version. Needs a rooted TV with Homebrew Channel."
     },
     {
       "id": "io.joolay.tvtailscale",
